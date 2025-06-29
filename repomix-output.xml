@@ -1,0 +1,485 @@
+This file is a merged representation of the entire codebase, combined into a single document by Repomix.
+
+<file_summary>
+This section contains a summary of this file.
+
+<purpose>
+This file contains a packed representation of the entire repository's contents.
+It is designed to be easily consumable by AI systems for analysis, code review,
+or other automated processes.
+</purpose>
+
+<file_format>
+The content is organized as follows:
+1. This summary section
+2. Repository information
+3. Directory structure
+4. Repository files, each consisting of:
+  - File path as an attribute
+  - Full contents of the file
+</file_format>
+
+<usage_guidelines>
+- This file should be treated as read-only. Any changes should be made to the
+  original repository files, not this packed version.
+- When processing this file, use the file path to distinguish
+  between different files in the repository.
+- Be aware that this file may contain sensitive information. Handle it with
+  the same level of security as you would the original repository.
+</usage_guidelines>
+
+<notes>
+- Some files may have been excluded based on .gitignore rules and Repomix's configuration
+- Binary files are not included in this packed representation. Please refer to the Repository Structure section for a complete list of file paths, including binary files
+- Files matching patterns in .gitignore are excluded
+- Files matching default ignore patterns are excluded
+- Files are sorted by Git change count (files with more changes are at the bottom)
+</notes>
+
+<additional_info>
+
+</additional_info>
+
+</file_summary>
+
+<directory_structure>
+.gitignore
+Cargo.toml
+src/input.rs
+src/main.rs
+src/promo_settings.rs
+</directory_structure>
+
+<files>
+This section contains the contents of the repository's files.
+
+<file path=".gitignore">
+/target
+</file>
+
+<file path="Cargo.toml">
+[package]
+name = "promodoro-cli"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+clap = { version = "4.5.40", features = ["derive"] }
+config = "0.15.11"
+humantime = "2.2.0"
+serde = "1.0.219"
+thiserror = "2.0.12"
+toml = "0.8.23"
+widestring = "1.2.0"
+windows-sys60 = { package = "windows-sys", version = "0.60.2", features = [
+    "Win32_Foundation",
+    "Win32_System_Console",
+    "Win32_Storage_FileSystem",
+    "Win32_System_SystemServices",
+    "Win32_Security",
+    "Win32_System",
+	"Win32_System_Threading",
+] }
+</file>
+
+<file path="src/input.rs">
+use crate::input::clap::arg;
+use clap::{self, Arg, ArgGroup, ArgAction, ArgMatches, Command};
+
+pub fn init_commands() -> Command {
+    let commands = Command::new("promodoro-cli")
+        .arg_required_else_help(false)
+        .author("ThePipeFixer")
+        .version("0.1.0")
+        .about("Promodoro CLI is a promodoro timer in the cli (who would have thought?)")
+        .arg(arg!(
+            timerchild: --timerchild
+        )
+        .action(ArgAction::SetTrue)    
+        .hide(true))
+
+        .subcommand(
+            Command::new("time")
+                .about("sets duration time for work/break")
+                .arg(arg!(
+                    work_time: -w --work [NUMBER] "Sets the work time"
+                ))
+                .arg_required_else_help(true)
+                .arg(arg!(
+                    short_break_time: -s --shortbreak [NUMBER] "Sets the short break time"
+                ))
+                .arg_required_else_help(true)
+                .arg(arg!(
+                    long_break_time: -l --longbreak [NUMBER] "Sets the long break time"
+                ))
+                .arg_required_else_help(true)
+                .arg(arg!(
+                    cycles_per_long_break: -c --cycles [NUMBER] "Sets the cycles per long break"
+                ))
+                .arg_required_else_help(true)
+                .group(
+                    ArgGroup::new("durations")
+                        .args(["work_time", "short_break_time", "long_break_time", "cycles_per_long_break"])
+                        .required(true),
+                ),
+        )
+        .subcommand(
+            Command::new("notify")
+                .about("Set notifications on/off")
+                .arg(arg!(
+                    notification_value: [BOOL] "Sets the notifications true|false"
+                )),
+        )
+        .subcommand(
+            Command::new("start")
+            .about("Starts the pomodoro timer")
+        );
+    commands
+}
+</file>
+
+<file path="src/main.rs">
+pub mod input;
+pub mod promo_settings;
+use humantime::parse_duration;
+use input::init_commands;
+use promo_settings::ConfigManager;
+use serde::{Deserialize, Serialize};
+use windows_sys60::Win32::System::Threading::CREATE_NO_WINDOW;
+use std::fs;
+use std::io;
+use std::num::ParseIntError;
+use std::os::windows::process::CommandExt;
+use std::path::Path;
+use std::process::CommandEnvs;
+use std::thread;
+use std::time::Duration;
+use thiserror::Error;
+use toml;
+use widestring::{U16CStr, U16CString, u16cstr};
+use windows_sys60::Win32::Storage::FileSystem::CreateFileW;
+use windows_sys60::Win32::System::Threading::DETACHED_PROCESS;
+use windows_sys60::Win32::{
+    Foundation::{GENERIC_READ, GENERIC_WRITE, HANDLE, INVALID_HANDLE_VALUE},
+    Security::SECURITY_ATTRIBUTES, // just for the null-pointer cast};
+    Storage::FileSystem::{FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING},
+    System::Console::{
+        ATTACH_PARENT_PROCESS, AttachConsole, FreeConsole, GetConsoleProcessList, STD_ERROR_HANDLE,
+        STD_OUTPUT_HANDLE, SetStdHandle,
+    },
+};
+
+#[derive(Error, Debug)]
+enum CliError {
+    #[error("Please enter a valid number for cycle count!")]
+    CycleParseError(#[from] ParseIntError),
+}
+fn main() {
+    if let Err(err) = run() {
+        eprintln!("Error: {err}");
+    }
+}
+fn run() -> Result<(), CliError> {
+    let mut config_manager = promo_settings::ConfigManager::new_configmanager();
+    config_manager.print_settings();
+    let commands = init_commands().get_matches();
+    // spawn child timer
+    if commands.get_flag("timerchild") {
+        timer_start(&config_manager);
+    }
+    match commands.subcommand() {
+        Some(("time", sub_matches)) => {
+            // TODO implement rest of args and update the config manager
+            if let Some(min) = sub_matches.get_one::<String>("work_time") {
+                config_manager.change_settings_worktime(min);
+            }
+
+            if let Some(min) = sub_matches.get_one::<String>("short_break_time") {
+                config_manager.change_settings_short_break(min);
+            }
+
+            if let Some(min) = sub_matches.get_one::<String>("long_break_time") {
+                config_manager.change_settings_long_break(min);
+            }
+
+            if let Some(min) = sub_matches.get_one::<String>("cycles_per_long_break") {
+                config_manager
+                    .change_settings_cycles(min.parse::<i32>().map_err(CliError::CycleParseError)?);
+            }
+        }
+        Some(("notify", sub_matches)) => {
+            if let Some(user_value) = sub_matches.get_one::<String>("notification_value") {
+                match user_value.parse() {
+                    Ok(bool_value) => {
+                        config_manager.change_settings_notifications(bool_value);
+                        println!("Notifications set to {}", bool_value);
+                    }
+                    Err(_) => {
+                        println!("When setting Notification value must use 'true' or 'false'")
+                    }
+                }
+                config_manager.save_settings();
+            } else if config_manager.settings.notifications == true {
+                config_manager.change_settings_notifications(false);
+                println!("Notifications set to false");
+                config_manager.save_settings();
+            } else {
+                config_manager.change_settings_notifications(true);
+                println!("Notifications set to true");
+                config_manager.save_settings();
+            }
+        }
+        Some(("start", _sub_matches)) => {
+            timer_spawn();
+        }
+        _ => println!("Uh oh!"),
+    }
+    //timer_handle;
+    Ok(())
+}
+
+fn timer_spawn() {
+    std::process::Command::new(std::env::current_exe().expect("Failed to start exe"))
+        .args(["--timerchild"])
+        .creation_flags(CREATE_NO_WINDOW)
+        .spawn()
+        .expect("Error spawning the Detatched thread");
+}
+
+fn timer_start(config_manager: &ConfigManager) {
+    let work_time = &config_manager.settings.durations.work_time;
+    let minutes = parse_duration(work_time).unwrap();
+    let console = ATTACH_PARENT_PROCESS;
+    println!("console pid: {}", console);
+
+    println!("Console pid inside the thread: {console}");
+    println!("Starting timer...");
+    unsafe { FreeConsole() };
+    thread::sleep(minutes);
+    unsafe { AttachConsole(console) };
+    if let Err(e) = reopen_conout() {
+        eprint!("reopen_conout failed: {e}");
+    }
+    println!("Timer finished!");
+}
+
+pub fn test_attatchment_console() {
+    let console = ATTACH_PARENT_PROCESS;
+    unsafe { FreeConsole() };
+    println!("should not work");
+    unsafe { AttachConsole(console) };
+    if let Err(e) = reopen_conout() {
+        eprint!("Error attatching {e}");
+        return;
+    }
+    println!("Should work")
+}
+const CONOUT: &widestring::U16CStr = u16cstr!("CONOUT$");
+
+pub fn reopen_conout() -> io::Result<()> {
+    let h: HANDLE = unsafe {
+        CreateFileW(
+            CONOUT.as_ptr(),                             // lpFileName
+            GENERIC_READ | GENERIC_WRITE,                // dwDesiredAccess
+            FILE_SHARE_READ | FILE_SHARE_WRITE,          // dwShareMode
+            std::ptr::null_mut::<SECURITY_ATTRIBUTES>(), // lpSecurityAttributes
+            OPEN_EXISTING,                               // dwCreationDisposition
+            0,                                           // dwFlagsAndAttributes
+            0 as HANDLE,                                 // hTemplateFile
+        )
+    };
+
+    if h == INVALID_HANDLE_VALUE {
+        return Err(io::Error::last_os_error());
+    }
+
+    // Re-wire Rust’s stdout/stderr to the newly opened screen buffer
+    unsafe {
+        SetStdHandle(STD_OUTPUT_HANDLE, h);
+        SetStdHandle(STD_ERROR_HANDLE, h);
+    }
+    Ok(())
+}
+</file>
+
+<file path="src/promo_settings.rs">
+use config::Config;
+use serde::{Deserialize, Serialize};
+use std::ffi::FromVecWithNulError;
+use std::fmt;
+use std::fs;
+use std::os::windows::fs::FileTimesExt;
+use std::path::Path;
+use toml;
+
+#[derive(Serialize, Deserialize, Debug)]
+pub struct ConfigManager {
+    pub settings: Settings,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct Settings {
+    pub durations: Durations,
+    pub cycles_per_long_break: i32,
+    pub notifications: bool,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct Durations {
+    pub work_time: String,
+    pub short_break_time: String,
+    pub long_break_time: String,
+}
+
+impl Default for Durations {
+    fn default() -> Self {
+        Self {
+            work_time: "25m".into(),
+            short_break_time: "5m".into(),
+            long_break_time: "15m".into(),
+        }
+    }
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            durations: Durations::default(),
+            cycles_per_long_break: 4,
+            notifications: true,
+        }
+    }
+}
+impl fmt::Display for Settings {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        let title = format!("|------ SETTINGS ------|");
+        let heading_time = format!("|--- Time ---|");
+        let times = format!(
+            "Work: {}\nShort break: {}\nLong break: {}",
+            self.durations.work_time,
+            self.durations.short_break_time,
+            self.durations.long_break_time
+        );
+        let other_heading = format!("|--- Other ---|");
+        let other = format!(
+            "Notifications: {}\nCycles per long break: {}",
+            self.notifications, self.cycles_per_long_break
+        );
+        write!(
+            f,
+            "{}\n\n{}\n{}\n\n{}\n{}\n",
+            title, heading_time, times, other_heading, other
+        )
+    }
+}
+
+const CONFIG_FILE_PATH: &str = "./config/config.toml";
+const CONFIG_DIR: &str = "./config";
+
+impl ConfigManager {
+    pub fn new_configmanager() -> ConfigManager {
+        ConfigManager {
+            settings: Self::init_settings().unwrap(),
+        }
+    }
+
+    pub fn init_settings() -> Result<Settings, config::ConfigError> {
+        if let Err(e) = build_config_path(Path::new(CONFIG_DIR)) {
+            eprint!("Error building settings dir: {e}")
+        }
+        if let Err(e) = build_config_file(Path::new(CONFIG_FILE_PATH)) {
+            eprint!("Error building settings file {e}")
+        }
+        let cfg = init_default_settings()?;
+        println!("{:#?}", cfg);
+        Ok(cfg)
+    }
+    pub fn print_settings(&self) {
+        println!("{}", self.settings)
+    }
+    pub fn save_settings(&self) {
+        let config_file = Path::new(CONFIG_FILE_PATH);
+        build_config().unwrap();
+        let toml_str = toml::to_string_pretty(&self.settings).expect("Failed to save settings!");
+        fs::write(config_file, toml_str).unwrap();
+    }
+
+    pub fn change_settings_worktime(&mut self, new_value: &String) {
+        let owned_value = new_value.to_string();
+        let new_time = owned_value + "m";
+        self.settings.durations.work_time = new_time.clone();
+        println!("Changed work time settings to {}", new_time);
+        self.save_settings();
+    }
+
+    pub fn change_settings_short_break(&mut self, new_value: &String) {
+        let owned_value = new_value.to_string();
+        let new_time = owned_value + "m";
+        self.settings.durations.short_break_time = new_time.clone();
+        println!("Changed short break time to {}", new_time);
+        self.save_settings()
+    }
+
+    pub fn change_settings_long_break(&mut self, new_value: &String) {
+        let owned_value = new_value.to_string();
+        let new_time = owned_value + "m";
+        self.settings.durations.long_break_time = new_time.clone();
+        println!("Changed long break time to {}", new_time);
+        self.save_settings()
+    }
+
+    pub fn change_settings_notifications(&mut self, new_value: bool) {
+        self.settings.notifications = new_value
+    }
+    pub fn change_settings_cycles(&mut self, new_value: i32) {
+        println!("{}", new_value.to_string());
+        self.settings.cycles_per_long_break = new_value;
+        self.save_settings();
+    }
+}
+
+fn build_config_path(path: &Path) -> std::io::Result<()> {
+    if path.exists() {
+        println!("file dir found!")
+    } else {
+        println!("created config dir!");
+        fs::create_dir(path)?;
+    }
+
+    Ok(())
+}
+
+fn build_config_file(path: &Path) -> Result<(), std::io::Error> {
+    if path.exists() {
+        println!("File exists!")
+    } else {
+        let template = Settings::default();
+        let toml_str = toml::to_string_pretty(&template).expect("Failed to write with toml");
+        fs::write(path, toml_str)?;
+        println!("file not found created new file")
+    }
+    Ok(())
+}
+
+fn build_config() -> std::io::Result<()> {
+    let config_path = Path::new(CONFIG_DIR);
+    let config_file = Path::new(CONFIG_FILE_PATH);
+    build_config_path(config_path)?;
+    build_config_file(config_file)?;
+    Ok(())
+}
+
+fn init_default_settings() -> Result<Settings, config::ConfigError> {
+    let config_file = Path::new(CONFIG_FILE_PATH);
+    println!("loading config file from {}", config_file.display());
+
+    let settings_builder = Config::builder()
+        .add_source(config::File::from(config_file).required(true))
+        .build()?
+        .try_deserialize::<Settings>()?;
+
+    Ok(settings_builder)
+}
+</file>
+
+</files>
