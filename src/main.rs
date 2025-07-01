@@ -13,11 +13,13 @@ use std::path::Path;
 use std::process;
 use std::process::CommandEnvs;
 use std::thread;
+use std::thread::JoinHandle;
 use std::time::Duration;
 use thiserror::Error;
 use toml;
 use widestring::{U16CStr, U16CString, u16cstr};
 use windows_sys60::Win32::Storage::FileSystem::CreateFileW;
+use windows_sys60::Win32::System::Console::GetStdHandle;
 use windows_sys60::Win32::System::Threading::CREATE_NO_WINDOW;
 use windows_sys60::Win32::System::Threading::DETACHED_PROCESS;
 use windows_sys60::Win32::System::Threading::GetCurrentProcessId;
@@ -26,11 +28,11 @@ use windows_sys60::Win32::{
     Security::SECURITY_ATTRIBUTES, // just for the null-pointer cast};
     Storage::FileSystem::{FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING},
     System::Console::{
-        ATTACH_PARENT_PROCESS, AttachConsole, FreeConsole, GetConsoleProcessList, INPUT_RECORD,
-        KEY_EVENT, KEY_EVENT_RECORD, STD_ERROR_HANDLE, STD_INPUT_HANDLE, STD_OUTPUT_HANDLE,
-        SetStdHandle, WriteConsoleInputW, 
+        ATTACH_PARENT_PROCESS, AttachConsole, FlushConsoleInputBuffer, FreeConsole,
+        GetConsoleProcessList, INPUT_RECORD, KEY_EVENT, KEY_EVENT_RECORD, STD_ERROR_HANDLE,
+        STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, SetStdHandle, WriteConsoleInputW,
     },
-    UI::Input::KeyboardAndMouse::VK_RETURN,
+    UI::Input::KeyboardAndMouse::{VK_ESCAPE, VK_RETURN},
 };
 
 #[derive(Error, Debug)]
@@ -54,7 +56,8 @@ fn run() -> Result<(), CliError> {
             .unwrap()
             .parse()
             .unwrap();
-        timer_start(&config_manager, ownerpid);
+        let timer_handler = timer_start(&config_manager, ownerpid);
+        timer_handler.join().unwrap();
         return Ok(());
     }
     match commands.subcommand() {
@@ -101,6 +104,9 @@ fn run() -> Result<(), CliError> {
         }
         Some(("start", _sub_matches)) => {
             timer_spawn().expect("Failed to run timer_spawn()");
+            // let owner = pick_console_owner().expect("Failed getting parent pid");
+            // let _ = timer_start(&config_manager, owner);
+            // println!("Timer started in bg")
         }
         _ => {}
     }
@@ -119,21 +125,39 @@ fn timer_spawn() -> std::io::Result<()> {
     Ok(())
 }
 
-fn timer_start(config_manager: &ConfigManager, ownerpid: u32) {
+fn timer_start(config_manager: &ConfigManager, ownerpid: u32) -> JoinHandle<()> {
     let work_time = &config_manager.settings.durations.work_time;
     let minutes = parse_duration(work_time).unwrap();
-    unsafe { FreeConsole() };
-    thread::sleep(minutes);
-    unsafe { AttachConsole(ownerpid) };
-    if let Err(e) = reopen_conin() {
+    // unsafe { press_key(VK_ESCAPE, 0x01).expect("Error inserting esc key");
+        
+    std::thread::spawn(move || {
+        unsafe {
+            windows_sys60::Win32::System::Console::FreeConsole();
+        }
+        std::thread::sleep(minutes);
+        unsafe {
+            if windows_sys60::Win32::System::Console::AttachConsole(ownerpid) == 0 {
+                windows_sys60::Win32::System::Console::AllocConsole();
+            };
+        }    if let Err(e) = reopen_conin() {
         eprint!("reopen_conin failed: {e}")
     }
     if let Err(e) = reopen_conout() {
         eprint!("reopen_conout failed: {e}");
     }
-    println!("Timer finished!");
-    press_enter().expect("Error running press_enter()");
-    std::process::exit(0);
+        unsafe {press_key(VK_ESCAPE, SC_ESC).expect("failed to insert esc key");}
+        println!("\nTimer finished!");
+        
+    })
+// press_key(VK_RETURN, 0x1C).expect("Error inserting enter key");
+//         //FreeConsole()
+//         };
+            
+//     thread::sleep(minutes);
+//     unsafe { AttachConsole(ownerpid) };
+// unsafe { press_key(VK_ESCAPE, 0x01).expect("Error inserting esc key");}
+//         print!("Timer finished!");
+//         std::process::exit(0);
 }
 
 pub fn test_attatchment_console() {
@@ -210,9 +234,11 @@ pub fn press_enter() -> std::io::Result<()> {
                 std::mem::transmute(KEY_EVENT_RECORD {
                     bKeyDown: 1,
                     wRepeatCount: 1,
-                    wVirtualKeyCode: VK_RETURN as u16,
-                    wVirtualScanCode: 0x1C,
-                    uChar: windows_sys60::Win32::System::Console::KEY_EVENT_RECORD_0 { UnicodeChar: 0x000D },
+                    wVirtualKeyCode: VK_ESCAPE as u16,
+                    wVirtualScanCode: SC_ESC,
+                    uChar: windows_sys60::Win32::System::Console::KEY_EVENT_RECORD_0 {
+                        UnicodeChar: 0x000D,
+                    },
                     dwControlKeyState: 0,
                 })
             },
@@ -223,9 +249,11 @@ pub fn press_enter() -> std::io::Result<()> {
                 std::mem::transmute(KEY_EVENT_RECORD {
                     bKeyDown: 0,
                     wRepeatCount: 1,
-                    wVirtualKeyCode: VK_RETURN as u16,
-                    wVirtualScanCode: 0x1C,
-                    uChar: windows_sys60::Win32::System::Console::KEY_EVENT_RECORD_0 { UnicodeChar: 0x000D },
+                    wVirtualKeyCode: VK_ESCAPE as u16,
+                    wVirtualScanCode: SC_ESC,
+                    uChar: windows_sys60::Win32::System::Console::KEY_EVENT_RECORD_0 {
+                        UnicodeChar: 0x000D,
+                    },
                     dwControlKeyState: 0,
                 })
             },
@@ -253,4 +281,54 @@ pub fn pick_console_owner() -> Option<u32> {
     }
     let me = unsafe { GetCurrentProcessId() };
     buf[..n as usize].iter().copied().find(|&pid| pid != me)
+}
+const SC_ESC: u16 = 0x01;
+const SC_ENTER: u16 = 0x1C;
+
+/// Inject a single key (DOWN + UP) into the current console’s input buffer.
+unsafe fn press_key(vk: u16, scan: u16) -> std::io::Result<()> {
+    let h_in = unsafe { GetStdHandle(STD_INPUT_HANDLE) };
+    if h_in == windows_sys60::Win32::Foundation::INVALID_HANDLE_VALUE {
+        return Err(std::io::Error::last_os_error());
+    }
+
+    let make = INPUT_RECORD {
+        EventType: KEY_EVENT as u16,
+        Event: unsafe {
+            std::mem::transmute(KEY_EVENT_RECORD {
+                bKeyDown: 1,
+                wRepeatCount: 1,
+                wVirtualKeyCode: vk,
+                wVirtualScanCode: scan,
+                uChar: windows_sys60::Win32::System::Console::KEY_EVENT_RECORD_0 {
+                    UnicodeChar: 0x000D,
+                }, // no visible char
+                dwControlKeyState: 0,
+            })
+        },
+    };
+    let break_ = INPUT_RECORD {
+        EventType: KEY_EVENT as u16,
+        Event: unsafe {
+            std::mem::transmute(KEY_EVENT_RECORD {
+                bKeyDown: 0, // key-up
+                wRepeatCount: 1,
+                wVirtualKeyCode: vk,
+                wVirtualScanCode: scan,
+                uChar: windows_sys60::Win32::System::Console::KEY_EVENT_RECORD_0 {
+                    UnicodeChar: 0x000D,
+                },
+                dwControlKeyState: 0,
+            })
+        },
+    };
+
+    let mut written = 0;
+    let records = [make, break_];
+    let ok =
+        unsafe { WriteConsoleInputW(h_in, records.as_ptr(), records.len() as u32, &mut written) };
+    if ok == 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    Ok(())
 }
