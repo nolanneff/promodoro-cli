@@ -54,6 +54,10 @@ pub fn init_commands() -> Command {
         .subcommand(
             Command::new("start")
             .about("Starts the pomodoro timer")
+        )
+        .subcommand(
+            Command::new("stop")
+            .about("Stops the pomodoro timer")
         );
     commands
 }

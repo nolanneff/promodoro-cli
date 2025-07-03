@@ -1,0 +1,7 @@
+cycles_per_long_break = 4
+notifications = true
+
+[durations]
+work_time = "25m"
+short_break_time = "5m"
+long_break_time = "15m"
