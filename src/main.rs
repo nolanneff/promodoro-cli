@@ -1,22 +1,15 @@
 pub mod input;
 pub mod promo_settings;
 
-use std::{env, thread};
-use std::cmp::max;
-use std::time;
-use notify_rust::{Notification, Timeout};
 use humantime::parse_duration;
 use input::init_commands;
 use promo_settings::ConfigManager;
 use serde::{Deserialize, Serialize};
 use std::num::ParseIntError;
 use std::os::windows::process::CommandExt;
-use std::path::Path;
 use thiserror::Error;
 use win_toast_notify::{CropCircle, Duration, WinToastNotify};
 use windows_sys60::Win32::System::Threading::CREATE_NO_WINDOW;
-use winrt_toast::{Toast, Text, Header, ToastManager, ToastDuration};
-use winrt_toast::content::text::TextPlacement;
 use floating_duration::TimeAsFloat;
 use sysinfo::{System, Signal, ProcessesToUpdate};
 
@@ -126,7 +119,6 @@ fn show_timer_toast(config_manager: &ConfigManager, state: TimerState) {
     let work_time = &config_manager.settings.durations.work_time;
     let short_break_time = &config_manager.settings.durations.short_break_time;
     let long_break_time = &config_manager.settings.durations.long_break_time;
-    let cycles_per_long_break = &config_manager.settings.cycles_per_long_break;
 
     let (max_min, mut status) = match state {
         TimerState::Work => (parse_duration(&work_time).unwrap().as_secs(), "Work Timer:".to_string()),

@@ -58,7 +58,8 @@ impl fmt::Display for Settings {
         let other_heading = format!("|--- Other ---|");
         let other = format!(
             "Notifications: {}\nCycles per long break: {}",
-            self.notifications, self.cycles_per_long_break
+            self.notifications, 
+            self.cycles_per_long_break
         );
         write!(
             f,
