@@ -12,6 +12,7 @@ use win_toast_notify::{CropCircle, Duration, WinToastNotify};
 use windows_sys60::Win32::System::Threading::CREATE_NO_WINDOW;
 use floating_duration::TimeAsFloat;
 use sysinfo::{System, Signal, ProcessesToUpdate};
+use indicatif::{ProgressBar, ProgressStyle};
 
 #[derive(Error, Debug)]
 enum CliError {
@@ -28,6 +29,7 @@ fn run() -> Result<(), CliError> {
     config_manager.print_settings();
     let commands = init_commands().get_matches();
     // spawn child timer
+    // TODO delete this and anything to do with spawning a child process as its no longer needed
     if commands.get_flag("timerchild") {
         let timer_handler = run_promodoro(&config_manager);
         return Ok(());
@@ -75,7 +77,8 @@ fn run() -> Result<(), CliError> {
             }
         }
         Some(("start", _sub_matches)) => {
-            timer_spawn().expect("Failed to spawn timer");
+            run_promodoro(&config_manager)
+            // timer_spawn().expect("Failed to spawn timer");
         }
         Some(("stop", _sub_matches)) => {
             kill_by_name("promodoro-cli.exe")
@@ -94,11 +97,39 @@ fn timer_spawn() -> std::io::Result<()> {
         .expect("failed to spawn child");
     Ok(())
 }
+pub enum TimerState {
+    Work,
+    ShortBreak,
+    LongBreak,
+}
 
-fn timer_start(config_manager: &ConfigManager) {
+
+fn timer_start(config_manager: &ConfigManager, state: TimerState) {
     let work_time = &config_manager.settings.durations.work_time;
-    let minutes = parse_duration(work_time).unwrap();
-    std::thread::sleep(minutes);
+    let short_break_time = &config_manager.settings.durations.short_break_time;
+    let long_break_time = &config_manager.settings.durations.long_break_time;
+
+
+
+    let (total_minutes, status) = match state {
+        TimerState::Work => (parse_duration(&work_time).unwrap().as_secs(), "Work Timer |".to_string()),
+        TimerState::ShortBreak => (parse_duration(&short_break_time).unwrap().as_secs(), "Short Break |".to_string()),
+        TimerState::LongBreak => (parse_duration(&long_break_time).unwrap().as_secs(), "Long Break |".to_string()),
+    };
+    // Progress bar style
+    let progress_style = ProgressStyle::with_template("{msg} {bar:40.cyan/blue} [{eta_precise}]")
+        .unwrap();
+    
+    // Progress bar
+    let progress_bar = ProgressBar::new(total_minutes)
+        .with_style(progress_style)
+        .with_message(status);
+
+    for elapsed in 1..=total_minutes {
+        std::thread::sleep(std::time::Duration::from_secs(1));
+        progress_bar.inc(1);
+
+    }
     println!("\nTimer finished!");
 }
 
@@ -106,11 +137,7 @@ const APP_ID: &str = "ThePipeFixerSoft.Promodoro";
 const APP_NAME: &str = "Promodoro-cli";
 const ICON_PATH: &str = r"C:\Dev\projects\rust-learning\promodoro-cli\icons\promodoro.ico";
 
-pub enum TimerState {
-    Work,
-    ShortBreak,
-    LongBreak,
-}
+
 fn show_timer_toast(config_manager: &ConfigManager, state: TimerState) {
     let tag = "weekly-playlist";
     let title = "Promodoro-cli";
@@ -159,15 +186,15 @@ pub fn run_promodoro(config_manager: &ConfigManager) {
     let mut cycles = 0;
 
     loop {
-        show_timer_toast(&config_manager, Work);
+        timer_start(&config_manager, Work);
         cycles += 1;
 
         if cycles == target {
-            show_timer_toast(&config_manager, LongBreak);
+            timer_start(&config_manager, LongBreak);
             cycles = 0;
         }
         else {
-            show_timer_toast(&config_manager, ShortBreak);
+            timer_start(&config_manager, ShortBreak);
         }
     }
 }

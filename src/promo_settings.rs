@@ -87,7 +87,6 @@ impl ConfigManager {
             eprint!("Error building settings file {e}")
         }
         let cfg = init_default_settings()?;
-        println!("{:#?}", cfg);
         Ok(cfg)
     }
     pub fn print_settings(&self) {
