@@ -1,9 +1,9 @@
+use crate::timer::clear_terminal;
 use config::Config;
+use console::style;
 use serde::{Deserialize, Serialize};
-use std::ffi::FromVecWithNulError;
 use std::fmt;
 use std::fs;
-use std::os::windows::fs::FileTimesExt;
 use std::path::Path;
 use toml;
 
@@ -47,19 +47,27 @@ impl Default for Settings {
 }
 impl fmt::Display for Settings {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
-        let title = format!("|------ SETTINGS ------|");
-        let heading_time = format!("|--- Time ---|");
+        let title = style("|------- SETTINGS -------|").blue().bold();
+        let heading_time = style("|--------- Time ---------|").blue().bold();
+        let work_time = style(" Work:").blue().bold();
+        let short_break_time = style(" Short Break:").blue().bold();
+        let long_break_time = style(" Long Break:").blue().bold();
+
         let times = format!(
-            "Work: {}\nShort break: {}\nLong break: {}",
-            self.durations.work_time,
-            self.durations.short_break_time,
-            self.durations.long_break_time
+            "{work_time} {}\n{short_break_time} {}\n{long_break_time} {}",
+            style(self.durations.work_time.clone()).white().bold(),
+            style(self.durations.short_break_time.clone())
+                .white()
+                .bold(),
+            style(self.durations.long_break_time.clone()).white().bold()
         );
-        let other_heading = format!("|--- Other ---|");
+        let other_heading = style("|-------- Other ---------|").blue().bold();
+        let other_notifications = style(" Notifications:").blue().bold();
+        let other_cycles_per_long_break = style(" Cycles per Long Break:").blue().bold();
         let other = format!(
-            "Notifications: {}\nCycles per long break: {}",
-            self.notifications, 
-            self.cycles_per_long_break
+            "{other_notifications} {}\n{other_cycles_per_long_break} {}",
+            style(self.notifications).white().bold(),
+            style(self.cycles_per_long_break).white().bold(),
         );
         write!(
             f,
@@ -90,7 +98,7 @@ impl ConfigManager {
         Ok(cfg)
     }
     pub fn print_settings(&self) {
-        println!("{}", self.settings)
+        println!("\n{}", self.settings)
     }
     pub fn save_settings(&self) {
         let config_file = Path::new(CONFIG_FILE_PATH);
@@ -103,7 +111,12 @@ impl ConfigManager {
         let owned_value = new_value.to_string();
         let new_time = owned_value + "m";
         self.settings.durations.work_time = new_time.clone();
-        println!("Changed work time settings to {}", new_time);
+        self.reprint_settings();
+        println!(
+            "{} {}",
+            style("Changed work time settings to").blue().bold(),
+            style(new_time).blue().bold()
+        );
         self.save_settings();
     }
 
@@ -111,33 +124,64 @@ impl ConfigManager {
         let owned_value = new_value.to_string();
         let new_time = owned_value + "m";
         self.settings.durations.short_break_time = new_time.clone();
-        println!("Changed short break time to {}", new_time);
+        self.reprint_settings();
+        println!(
+            "{} {}",
+            style("Changed short break time to").blue().bold(),
+            style(new_time).blue().bold()
+        );
         self.save_settings()
+    }
+    fn reprint_settings(&self) {
+        clear_terminal(11);
+        println!("{}", self.settings);
     }
 
     pub fn change_settings_long_break(&mut self, new_value: &String) {
         let owned_value = new_value.to_string();
         let new_time = owned_value + "m";
         self.settings.durations.long_break_time = new_time.clone();
-        println!("Changed long break time to {}", new_time);
+        self.reprint_settings();
+        println!(
+            "{} {}",
+            style("Changed long break time to").blue().bold(),
+            style(new_time).blue().bold()
+        );
         self.save_settings()
     }
 
     pub fn change_settings_notifications(&mut self, new_value: bool) {
-        self.settings.notifications = new_value
+        self.settings.notifications = new_value;
+        let value_string: String = if new_value {
+            String::from("Enabled")
+        } else {
+            String::from("Disabled")
+        };
+        self.reprint_settings();
+        println!(
+            "{} {}",
+            style("Notifications").blue().bold(),
+            style(value_string).blue().bold()
+        );
+        self.save_settings();
     }
     pub fn change_settings_cycles(&mut self, new_value: i32) {
-        println!("{}", new_value.to_string());
         self.settings.cycles_per_long_break = new_value;
+        self.reprint_settings();
+        println!(
+            "{} {}",
+            style("Cycles per Long-break set to").blue().bold(),
+            style(new_value.to_string()).blue().bold()
+        );
         self.save_settings();
     }
 }
 
 fn build_config_path(path: &Path) -> std::io::Result<()> {
     if path.exists() {
-        println!("file dir found!")
+        //println!("file dir found!")
     } else {
-        println!("created config dir!");
+        //println!("created config dir!");
         fs::create_dir(path)?;
     }
 
@@ -146,7 +190,7 @@ fn build_config_path(path: &Path) -> std::io::Result<()> {
 
 fn build_config_file(path: &Path) -> Result<(), std::io::Error> {
     if path.exists() {
-        println!("File exists!")
+        //println!("File exists!")
     } else {
         let template = Settings::default();
         let toml_str = toml::to_string_pretty(&template).expect("Failed to write with toml");
@@ -166,7 +210,7 @@ fn build_config() -> std::io::Result<()> {
 
 fn init_default_settings() -> Result<Settings, config::ConfigError> {
     let config_file = Path::new(CONFIG_FILE_PATH);
-    println!("loading config file from {}", config_file.display());
+    //println!("loading config file from {}", config_file.display());
 
     let settings_builder = Config::builder()
         .add_source(config::File::from(config_file).required(true))

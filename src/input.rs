@@ -1,27 +1,28 @@
 use crate::input::clap::arg;
-use clap::{self, Arg, ArgGroup, ArgAction, ArgMatches, Command};
+use clap::{self, ArgAction, ArgGroup, Command};
 
 pub fn init_commands() -> Command {
     let commands = Command::new("promodoro-cli")
-        .arg_required_else_help(false)
+        .arg_required_else_help(true)
         .author("ThePipeFixer")
         .version("0.1.0")
         .about("Promodoro CLI is a promodoro timer in the cli (who would have thought?)")
-        .arg(arg!(
-            timerchild: --timerchild
+        .arg(
+            arg!(
+                timerchild: --timerchild
+            )
+            .action(ArgAction::SetTrue)
+            .hide(true),
         )
-        .action(ArgAction::SetTrue)    
-        .hide(true))
-        .arg(arg!(
-            ownerpid: --ownerpid [PID]
+        .arg(
+            arg!(
+                ownerpid: --ownerpid [PID]
+            )
+            .hide(true),
         )
-        .hide(true))
-        
-        
-
         .subcommand(
             Command::new("time")
-                .about("sets duration time for work/break")
+                .about("Sets duration time for work/break")
                 .arg(arg!(
                     work_time: -w --work [NUMBER] "Sets the work time"
                 ))
@@ -40,7 +41,12 @@ pub fn init_commands() -> Command {
                 .arg_required_else_help(true)
                 .group(
                     ArgGroup::new("durations")
-                        .args(["work_time", "short_break_time", "long_break_time", "cycles_per_long_break"])
+                        .args([
+                            "work_time",
+                            "short_break_time",
+                            "long_break_time",
+                            "cycles_per_long_break",
+                        ])
                         .required(true),
                 ),
         )
@@ -51,13 +57,7 @@ pub fn init_commands() -> Command {
                     notification_value: [BOOL] "Sets the notifications true|false"
                 )),
         )
-        .subcommand(
-            Command::new("start")
-            .about("Starts the pomodoro timer")
-        )
-        .subcommand(
-            Command::new("stop")
-            .about("Stops the pomodoro timer")
-        );
+        .subcommand(Command::new("start").about("Starts the pomodoro timer"))
+        .subcommand(Command::new("settings").about("Prints the pomodoro settings"));
     commands
 }
