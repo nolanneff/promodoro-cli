@@ -5,14 +5,10 @@ mod timer;
 
 use crate::interactive_modules::i_term_settings;
 use crate::timer::TimerManager;
-use chrono;
 use console::{Term, style};
 use ctrlc;
-use floating_duration::TimeAsFloat;
 use input::init_commands;
-use serde::{Deserialize, Serialize};
 use std::num::ParseIntError;
-use std::os::windows::process::CommandExt;
 use std::sync::mpsc::channel;
 use thiserror::Error;
 
@@ -33,7 +29,6 @@ fn run() -> Result<(), CliError> {
     let commands = init_commands().get_matches();
     match commands.subcommand() {
         Some(("time", sub_matches)) => {
-            // TODO implement rest of args and update the config manager
             if let Some(min) = sub_matches.get_one::<String>("work_time") {
                 config_manager.change_settings_worktime(min);
             }

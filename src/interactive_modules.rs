@@ -88,7 +88,7 @@ pub fn i_term_settings(config_manager: &mut ConfigManager) {
             "Cycles per Long-break" => {
                 change_time_settings(config_manager, "Cycles per Long-break")
             }
-            _ => todo!(),
+            _ => println!("There was a problem getting the promo setting."),
         },
         Err(_) => {
             println!("There was a problem getting the promo setting.");

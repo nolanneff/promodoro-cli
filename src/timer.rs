@@ -3,10 +3,8 @@ use chrono::{DateTime, Local};
 use console::{Term, style};
 use humantime::parse_duration;
 use indicatif::{ProgressBar, ProgressStyle};
-use std::path::Path;
 use std::sync::mpsc::Receiver;
 use std::time::Instant;
-use winrt_toast::{Toast, ToastManager, register};
 
 pub struct TimerManager {
     total_cycles: i32,
@@ -22,9 +20,7 @@ pub enum TimerState {
     ShortBreak,
     LongBreak,
 }
-const APP_ID: &str = "ThePipeFixerSoft.Promodoro";
-const APP_NAME: &str = "Promodoro-cli";
-const ICON_PATH: &str = r"C:\Dev\projects\rust-learning\promodoro-cli\icons\promodoro.ico";
+
 impl TimerManager {
     pub fn new() -> TimerManager {
         TimerManager {
@@ -50,37 +46,7 @@ impl TimerManager {
         }
     }
 
-    fn show_toast_finished(&self, state: TimerState) {
-        register(APP_ID, APP_NAME, Option::from(Path::new(ICON_PATH)))
-            .expect("Could not get icon path");
-        let mut toast = Toast::new();
-        let manager = ToastManager::new(APP_NAME);
-        let title = "Promodoro Timer".to_string();
-
-        let state_message = match state {
-            TimerState::Work => "Work",
-            TimerState::ShortBreak => "ShortBreak",
-            TimerState::LongBreak => "LongBreak",
-        };
-
-        let body_text = format!("{} Timer Finished", state_message);
-
-        toast.text1("Promodoro Timer").text2(body_text);
-
-        manager
-            .show_with_callbacks(
-                &toast,
-                None,
-                None,
-                Some(Box::new(move |e| {
-                    // This will be called if Windows fails to show the toast.
-                    eprintln!("Failed to show toast: {:?}", e);
-                })),
-            )
-            .expect("Failed to show toast");
-    }
     pub fn exit(&self) {
-        let term = Term::stdout();
         println!("{}", style("|---- Cycle Count ----|").green().bold());
         println!(
             "{} {}",
@@ -177,7 +143,6 @@ impl TimerManager {
                         config_manager.settings.durations.work_time,
                         formatted_time()
                     );
-                    self.show_toast_finished(TimerState::Work);
                     if self.cycles >= target {
                         self.current_state = LongBreak;
                         self.total_cycles += 1;
