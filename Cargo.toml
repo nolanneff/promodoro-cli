@@ -6,13 +6,11 @@ edition = "2024"
 [dependencies]
 clap = { version = "4.5.40", features = ["derive"] }
 config = "0.15.11"
-floating-duration = "0.1.2"
 humantime = "2.2.0"
 indicatif = "0.17.11"
 serde = "1.0.219"
 thiserror = "2.0.12"
 toml = "0.8.23"
-winrt-toast = "0.1.1"
 console = "0.15.11"
 chrono = "0.4.41"
 ctrlc = "3.4.7"
