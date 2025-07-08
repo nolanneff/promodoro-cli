@@ -22,7 +22,7 @@ pub fn init_commands() -> Command {
         )
         .subcommand(
             Command::new("time")
-                .about("Sets duration time for work/break")
+                .about("Change settings through flags")
                 .arg(arg!(
                     work_time: -w --work [NUMBER] "Sets the work time"
                 ))
@@ -58,6 +58,6 @@ pub fn init_commands() -> Command {
                 )),
         )
         .subcommand(Command::new("start").about("Starts the pomodoro timer"))
-        .subcommand(Command::new("settings").about("Prints the pomodoro settings"));
+        .subcommand(Command::new("settings").about("Change the settings"));
     commands
 }
