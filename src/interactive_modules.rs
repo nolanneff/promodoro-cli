@@ -125,7 +125,7 @@ fn change_time_settings(config_manager: &mut ConfigManager, setting: &str) -> bo
     };
 
     let prompt_text = format!("Please enter the desired {} time (Press Esc to go back)", setting);
-    let items = &["5m", "10m", "25m", "30m", "60m", "90m"];
+    let items = &["5m", "10m", "15m", "25m", "30m", "60m", "90m"];
 
     // Determine the default index
     let default_index = items.iter()
@@ -165,6 +165,7 @@ fn change_time_settings(config_manager: &mut ConfigManager, setting: &str) -> bo
         let time_value = match selected_item {
             "5m" => 5,
             "10m" => 10,
+            "15m" => 15,
             "25m" => 25,
             "30m" => 30,
             "60m" => 60,
