@@ -133,7 +133,7 @@ impl ConfigManager {
         self.save_settings()
     }
     fn reprint_settings(&self) {
-        clear_terminal(11);
+        clear_terminal(12);
         println!("{}", self.settings);
     }
 
