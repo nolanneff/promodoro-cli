@@ -176,8 +176,8 @@ impl TimerManager {
 
             let start_time = Instant::now();
             // Run timer loop unless ctrl-c is clicked
-            while start_time.elapsed() * 200 < total_duration {
-                let elapsed = start_time.elapsed() * 200;
+            while start_time.elapsed() < total_duration {
+                let elapsed = start_time.elapsed();
                 if rx.try_recv().is_ok() {
                     sound_manager.stop_all();
                     progress_bar.finish_and_clear();
