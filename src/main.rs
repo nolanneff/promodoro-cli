@@ -3,6 +3,7 @@ mod interactive_modules;
 pub mod promo_settings;
 mod timer;
 mod sound_manager;
+mod config_paths;
 
 use crate::interactive_modules::i_term_settings;
 use crate::timer::TimerManager;

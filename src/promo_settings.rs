@@ -6,6 +6,7 @@ use std::fmt;
 use std::fs;
 use std::path::Path;
 use toml;
+use crate::config_paths::{CONFIG_FILE_PATH, CONFIG_DIR};
 
 #[derive(Serialize, Deserialize, Debug)]
 pub struct ConfigManager {
@@ -77,21 +78,20 @@ impl fmt::Display for Settings {
     }
 }
 
-const CONFIG_FILE_PATH: &str = "./config/config.toml";
-const CONFIG_DIR: &str = "./config";
+
 
 impl ConfigManager {
     pub fn new_configmanager() -> ConfigManager {
         ConfigManager {
-            settings: Self::init_settings().unwrap(),
+            settings: Self::init_settings().expect("Failed to initialize settings!"),
         }
     }
 
     pub fn init_settings() -> Result<Settings, config::ConfigError> {
-        if let Err(e) = build_config_path(Path::new(CONFIG_DIR)) {
+        if let Err(e) = build_config_path(Path::new(&*CONFIG_DIR)) {
             eprint!("Error building settings dir: {e}")
         }
-        if let Err(e) = build_config_file(Path::new(CONFIG_FILE_PATH)) {
+        if let Err(e) = build_config_file(Path::new(&*CONFIG_FILE_PATH)) {
             eprint!("Error building settings file {e}")
         }
         let cfg = init_default_settings()?;
@@ -101,10 +101,10 @@ impl ConfigManager {
         println!("\n{}", self.settings)
     }
     pub fn save_settings(&self) {
-        let config_file = Path::new(CONFIG_FILE_PATH);
+        let config_file = Path::new(&*CONFIG_FILE_PATH);
         build_config().unwrap();
         let toml_str = toml::to_string_pretty(&self.settings).expect("Failed to save settings!");
-        fs::write(config_file, toml_str).unwrap();
+        fs::write(config_file, toml_str).expect("Failed to save settings!");
     }
 
     pub fn change_settings_worktime(&mut self, new_value: &String) {
@@ -189,9 +189,7 @@ fn build_config_path(path: &Path) -> std::io::Result<()> {
 }
 
 fn build_config_file(path: &Path) -> Result<(), std::io::Error> {
-    if path.exists() {
-        //println!("File exists!")
-    } else {
+    if !path.exists() {
         let template = Settings::default();
         let toml_str = toml::to_string_pretty(&template).expect("Failed to write with toml");
         fs::write(path, toml_str)?;
@@ -201,15 +199,15 @@ fn build_config_file(path: &Path) -> Result<(), std::io::Error> {
 }
 
 fn build_config() -> std::io::Result<()> {
-    let config_path = Path::new(CONFIG_DIR);
-    let config_file = Path::new(CONFIG_FILE_PATH);
+    let config_path = Path::new(&*CONFIG_DIR);
+    let config_file = Path::new(&*CONFIG_FILE_PATH);
     build_config_path(config_path)?;
     build_config_file(config_file)?;
     Ok(())
 }
 
 fn init_default_settings() -> Result<Settings, config::ConfigError> {
-    let config_file = Path::new(CONFIG_FILE_PATH);
+    let config_file = Path::new(&*CONFIG_FILE_PATH);
     //println!("loading config file from {}", config_file.display());
 
     let settings_builder = Config::builder()

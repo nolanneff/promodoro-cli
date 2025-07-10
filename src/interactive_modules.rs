@@ -47,7 +47,7 @@ impl Theme for MyTheme {
             f,
             " {}\n{}",
             style(prompt).blue().bold(),
-            style(border).blue().bold()
+            style(border).blue().bold(),
         )
     }
     fn format_select_prompt_item(
@@ -197,7 +197,7 @@ fn change_notify_settings(config_manager: &mut ConfigManager) -> bool {
     let default_index = if config_manager.settings.notifications == true { 0 } else { 1 }; // 0 for "Enable", 1 for "Disable"
     loop {
         let selection_result = Select::with_theme(&MyTheme)
-            .with_prompt("Please select to enable or disable notifications")
+            .with_prompt("Please select to enable or disable notifications (Press Esc to go back)")
             .items(items)
             .default(default_index)
             .interact_opt();
